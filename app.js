@@ -397,8 +397,8 @@ const GH={pending:null,latest:null,
   async pull(f){const o=await this.read(f);if(o.kind!=='song-league-backup')throw new Error("That save isn't a Song League backup.");applyBackup(o);this.mark(f.name);this.pending=null;render();toast(`Loaded your save from ${this.label(f.name)}.`)},
   // on opening the app: load the newest save, unless this device has changes it hasn't saved, then ask
   async check(quiet){if(!this.ok())return;let L;try{L=(await this.list())[0]}catch(e){if(!quiet)toast(e.message);return}
-    this.latest=L||null;if(!L){if(!quiet)toast('No saves on GitHub yet.');return}
-    const s=this.sync();if(s.name&&L.name<=s.name){if(!quiet)toast('This device has your newest save.');if(page()==='settings')render();return}
+    this.latest=L||null;if(!L){if(!quiet)toast(GH.canWrite()?'Nothing on GitHub yet. Tap Save to GitHub to make your first save.':'Nothing on GitHub yet. Save from a device that has a token.');if(page()==='settings')render();return}
+    const s=this.sync();if(s.name&&L.name<=s.name){if(!quiet)toast('Up to date: this device has your newest save.');if(page()==='settings')render();return}
     const dirty=+(localStorage.getItem('sl_dirty')||0),hasLocal=Object.keys(ST.sorts||{}).length>0;
     const changed=hasLocal&&dirty>(s.at||0)+2000; // changes on this device since it last saved or loaded
     if(!changed){try{await this.pull(L)}catch(e){toast(e.message)}}
@@ -633,7 +633,7 @@ document.addEventListener('click',e=>{
     case'more':LIB.n+=100;drawLib();break;
     case'backup':saveBackup();break;
     case'backupDl':download(`song-league-backup-${new Date().toISOString().slice(0,10)}.json`,backupJSON());toast('Backup saved to your downloads.');break;
-    case'ghSave':{const c={owner:$('#ghOwner').value.trim(),repo:$('#ghRepo').value.trim(),folder:$('#ghFolder').value.trim()||'my saves/CalyxanBackups',token:$('#ghToken').value.trim()||GH.cfg().token};GH.setCfg(c);toast('GitHub settings saved on this device.');GH.check(false).then(()=>render());break}
+    case'ghSave':{const c={owner:$('#ghOwner').value.trim(),repo:$('#ghRepo').value.trim(),folder:$('#ghFolder').value.trim()||'my saves/CalyxanBackups',token:$('#ghToken').value.trim()||GH.cfg().token};GH.setCfg(c);toast(c.token?'Token saved on this device. Now tap Save to GitHub to make a save.':'Settings saved. Add a token to save from this device.');render();GH.check(true).then(()=>render());break}
     case'ghForget':{const c=GH.cfg();c.token='';GH.setCfg(c);toast('Token removed from this device.');render();break}
     case'ghCheck':GH.check(false);break;
     case'ghPull':if(GH.pending)GH.pull(GH.pending).catch(e=>toast(e.message));break;
@@ -653,10 +653,10 @@ document.addEventListener('keydown',e=>{
 function ghCard(){const c=GH.cfg(),s=GH.sync();
   return`<div class="card ghcard"><h3>Saves on GitHub</h3><p class="note" style="margin:6px 0 10px">Each save goes into <b>${esc(c.folder)}</b> in your repository as its own file. When you open the app on another device, it loads the newest save. Saves hold your sorts, song links, settled history and settings, not your listening history: import your Spotify zip once on each device. The repository is public, so anyone can read these saves.</p>
   ${GH.pending?`<p class="note ghwarn">A newer save from ${esc(GH.label(GH.pending.name))} is waiting. See Home.</p>`:''}
-  <p class="note">${s.name?`This device last synced: <b>${esc(GH.label(s.name))}</b>.`:'This device hasn\'t synced yet.'}${GH.latest?` Newest on GitHub: <b>${esc(GH.label(GH.latest.name))}</b>.`:''}</p>
+  <p class="note">${c.token?'':'<b>To save from this device, paste a token below.</b> '}${s.name?`This device last synced: <b>${esc(GH.label(s.name))}</b>.`:'This device hasn\'t synced yet.'}${GH.latest?` Newest on GitHub: <b>${esc(GH.label(GH.latest.name))}</b>.`:''}</p>
   <div class="ghform"><label>Owner<input id="ghOwner" value="${esc(c.owner)}" autocomplete="off" spellcheck="false"></label><label>Repository<input id="ghRepo" value="${esc(c.repo)}" autocomplete="off" spellcheck="false"></label><label class="wide">Folder<input id="ghFolder" value="${esc(c.folder)}" autocomplete="off" spellcheck="false"></label>
   <label class="wide">Token ${c.token?'<span class="note">(saved on this device; leave blank to keep it)</span>':'<span class="note">(only needed on devices that save)</span>'}<input id="ghToken" type="password" placeholder="${c.token?'••••••••':'github_pat_…'}" autocomplete="off" spellcheck="false"></label></div>
-  <div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="ghSave">Save settings</button><button type="button" class="btn ghost" data-act="ghCheck">Check for a newer save</button>${c.token?'<button type="button" class="btn ghost" data-act="ghForget">Remove token</button>':''}</div>
+  <div class="row" style="margin-top:10px">${c.token?'<button type="button" class="btn brass" data-act="backup">Save to GitHub now</button>':''}<button type="button" class="btn ${c.token?'ghost':''}" data-act="ghSave">${c.token?'Update settings':'Save token and settings'}</button><button type="button" class="btn ghost" data-act="ghCheck">Load newest save</button>${c.token?'<button type="button" class="btn ghost" data-act="ghForget">Remove token</button>':''}</div>
   <details class="ghhelp"><summary>How to make a token</summary><ol><li>On GitHub, open Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li><li>Repository access: <b>Only select repositories</b> → ${esc(c.repo||'your Song League repository')}.</li><li>Permissions → Repository permissions → <b>Contents: Read and write</b>.</li><li>Generate it, copy it, and paste it above. It stays in this browser only and never goes into a save.</li></ol></details></div>`}
 Object.assign(SCREENS,{home:homeScreen,import:importScreen,arrived:arrivedScreen,match:matchScreen,sort:sortScreen,library:libraryScreen,settings:settingsScreen});
 
