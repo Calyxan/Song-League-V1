@@ -27,6 +27,15 @@ Updating later works the same way: upload the new files over the old ones.
 
 Your history, sorts and song links are saved in the browser on the device you import from. Nothing goes to GitHub or anywhere else. Use **Settings → Save a backup** now and then, and **Restore a backup** on a new device or browser.
 
+## Saves on GitHub
+
+**Settings → Saves on GitHub** can store each backup as its own file in this repository, in `my saves/CalyxanBackups/`. Opening the app on another device loads the newest save automatically. If that device has changes it hasn't saved, it asks first.
+
+- **Reading saves** needs nothing extra, because the repository is public.
+- **Saving** needs a fine-grained token: on GitHub, go to Settings → Developer settings → Personal access tokens → Fine-grained tokens. Give it access to this repository only, with **Contents: Read and write**, and paste it into Settings on each device that saves. The token stays in that browser and never goes into a save.
+- **What's in a save:** your sorts, song links, settled history and settings. Your listening history isn't included, so import your Spotify zip once on each device.
+- **Who can see it:** the repository is public, so anyone can read these saves.
+
 ## The rules it follows
 
 - A stream is a play of 30 seconds or more. If Spotify's export lists the same play twice (same time, same song), it counts once.

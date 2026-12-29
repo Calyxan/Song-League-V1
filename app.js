@@ -67,7 +67,8 @@ async function loadAll(){
 }
 let saveT={};
 const RESULT_KEYS=new Set(['sorts','artistDefaults','merges','daily','songs']);
-function saveSoon(k){if(RESULT_KEYS.has(k)&&window.LG)LG.R=null;clearTimeout(saveT[k]);saveT[k]=setTimeout(()=>DB.set(k,ST[k]).catch(()=>toast('Could not save. Is storage full?')),250)}
+const SYNC_KEYS=new Set(['sorts','artistDefaults','skipped','merges','versions','reviewed','freeze','prefs']);
+function saveSoon(k){if(RESULT_KEYS.has(k)&&window.LG)LG.R=null;if(SYNC_KEYS.has(k))try{localStorage.setItem('sl_dirty',String(Date.now()))}catch(e){}clearTimeout(saveT[k]);saveT[k]=setTimeout(()=>DB.set(k,ST[k]).catch(()=>toast('Could not save. Is storage full?')),250)}
 const titleOf=k=>k.slice(0,k.lastIndexOf('|'));
 // Looser title for spotting possible matches: drops (feat. …), [Live], " - Acoustic" and the like.
 function baseTitle(t){let x=normTitle(t).replace(/[’‘]/g,"'");x=x.replace(/\s*[\(\[][^\)\]]*[\)\]]/g,'');x=x.split(' - ')[0];return x.replace(/\s+/g,' ').trim()||normTitle(t)}
@@ -312,9 +313,10 @@ function genreTotals(){const t={},u={min:0};for(const e of D.eff){const g=genreO
 const gname=g=>g==='Folk/Indie'?'Folk':g;
 const tagHtml=g=>g?`<span class="tag" style="background:${GCOL[g]}">${esc(gname(g))}</span>`:`<span class="tag none">No genre</span>`;
 
+const ghPendingCard=()=>GH.pending?`<div class="card ghpend"><p class="kicker">Saves on GitHub</p><h3 style="margin:4px 0 6px">A newer save from ${esc(GH.label(GH.pending.name))}</h3><p class="note" style="margin-bottom:12px">This device has changes made since then. Loading the save replaces this device's sorts, song links, settled history and settings.</p><div class="row"><button type="button" class="btn brass" data-act="ghPull">Load the newer save</button><button type="button" class="btn ghost" data-act="ghKeep">Keep this device's</button></div></div>`:'';
 function homeScreen(m){
-  if(!ST.meta){
-    m.innerHTML=`<div><p class="kicker">Welcome</p><h1>Your songs, as a league</h1><p class="lede" style="margin-top:8px">Every song is a team. To begin, bring in your Spotify listening history, then sort your songs into the nine genres.</p></div>
+  if(!ST.meta){const sy=GH.sync();
+    m.innerHTML=`<div><p class="kicker">Welcome</p><h1>Your songs, as a league</h1><p class="lede" style="margin-top:8px">Every song is a team. To begin, bring in your Spotify listening history, then sort your songs into the nine genres.</p></div>${ghPendingCard()}${sy.name&&Object.keys(ST.sorts||{}).length?`<div class="card ghpend"><p class="kicker">Saves on GitHub</p><p class="note">Your save from <b>${esc(GH.label(sy.name))}</b> is loaded: ${fmtN(Object.keys(ST.sorts).length)} sorts, links and settled history. Import your Spotify zip and everything picks up where you left off.</p></div>`:''}
     <div class="card"><h3>1. Import your Extended Streaming History</h3><p class="note" style="margin:6px 0 12px">The zip Spotify emails you. Everything stays in this browser.</p><button type="button" class="btn" data-go="import">Import</button></div>
     <div class="card quiet"><h3>2. Check possible matches</h3><p class="note" style="margin-top:6px">Decide whether look-alike songs (a live version, a remix) are the same song, alternate versions or separate songs.</p></div>
     <div class="card quiet"><h3>3. Sort what's left</h3><p class="note" style="margin-top:6px">One song at a time, with a player so you can hear it.</p></div>`;
@@ -325,7 +327,7 @@ function homeScreen(m){
   const todo=mg.length?`<div class="card" style="border-color:var(--brass)"><p class="kicker" style="color:var(--accent)">Step 1 of 2</p><h2 style="margin:4px 0 6px">${fmtN(mg.length)} possible match${mg.length===1?'':'es'} to check</h2><p class="note" style="margin-bottom:12px">Look-alike songs among the ones you're about to sort. Decide what's the same song, what's an alternate version and what's separate. Then sort.</p><div class="row"><button type="button" class="btn brass" data-go="match">Check matches</button>${bl.length?`<button type="button" class="btn ghost" data-go="sort">Skip to sorting</button>`:''}</div></div>`
     :bl.length?`<div class="card" style="border-color:var(--brass)"><p class="kicker" style="color:var(--accent)">Sorting comes first</p><h2 style="margin:4px 0 6px">${fmtN(bl.length)} song${bl.length===1?'':'s'} to sort</h2><p class="note" style="margin-bottom:12px">These have passed 30 lifetime minutes or 10 minutes in a month and don't have a genre yet. Sort in as many sittings as you like; your progress saves as you go.</p><button type="button" class="btn brass" data-go="sort">Continue sorting</button></div>`:'';
   m.innerHTML=`<div><p class="kicker">History ${fmtDay(M.firstDay)} – ${fmtDay(M.lastDay)}</p><h1>Song League</h1><p class="lede" style="margin-top:6px">Last import ${last}.</p></div>
-  ${todo}
+  ${ghPendingCard()}${todo}
   ${ST.freeze&&ST.freeze.seen!=null&&(ST.prefs.rulesSeen||'earlier')!==SLEngine.RULES_VERSION?`<div class="card rulesnote"><p class="kicker">Rules updated · results recalculated</p><ul>${SLEngine.RULES_CHANGES.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><div class="row"><button type="button" class="btn small" data-act="rulesOk">Got it</button></div></div>`:''}
   ${!bl.length&&unseen()?`<div class="card" style="border-color:var(--brass)"><p class="kicker" style="color:var(--accent)">New results are ready</p><h2 style="margin:4px 0 12px">How do you want to see them?</h2>${waysIn()}</div>`:''}
   <div class="grid2">
@@ -366,12 +368,49 @@ function arrivedScreen(m){
   const si=$('#seedIn');if(si)si.addEventListener('change',()=>loadSortsFile(si.files[0],()=>render()));
 }
 
+function applyBackup(o){mergeSorts(o,{overwrite:true});ST.skipped={};(o.skipped||[]).forEach(k=>ST.skipped[k]=1);
+  ST.merges=o.merges||{};ST.versions=o.versions||{};ST.reviewed=o.reviewed||{};ST.freeze=o.freeze||{};if(o.prefs)ST.prefs=o.prefs;
+  ['sorts','artistDefaults','skipped','merges','versions','reviewed','freeze','prefs'].forEach(saveSoon);if(window.LG)LG.R=null;derive()}
+// ---------- saves on GitHub: one file per save in your repo; other devices pull the newest ----------
+// The token lives only in this browser (localStorage). It is never put in a save file.
+const GH={pending:null,latest:null,
+  cfg(){let c={};try{c=JSON.parse(localStorage.getItem('sl_gh')||'{}')}catch(e){}
+    const h=location.hostname.match(/^([^.]+)\.github\.io$/i),seg=decodeURIComponent(location.pathname.split('/').filter(Boolean)[0]||'');
+    return{owner:c.owner||(h?h[1]:''),repo:c.repo||(h&&seg&&!/\.html?$/.test(seg)?seg:''),folder:(c.folder||'my saves/CalyxanBackups').replace(/^\/+|\/+$/g,''),token:c.token||''}},
+  setCfg(c){try{localStorage.setItem('sl_gh',JSON.stringify(c))}catch(e){}},
+  ok(){const c=this.cfg();return!!(c.owner&&c.repo)},
+  canWrite(){return this.ok()&&!!this.cfg().token},
+  url(c,p){return`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${p.split('/').map(encodeURIComponent).join('/')}`},
+  hdr(c,raw){const h={Accept:raw?'application/vnd.github.raw':'application/vnd.github+json'};if(c.token)h.Authorization='Bearer '+c.token;return h},
+  why(r){return r.status===401?'GitHub rejected the token. Check it in Settings.':r.status===403?'GitHub refused (the token needs Contents: read and write on this repository, or you hit the hourly limit).':r.status===404?'GitHub couldn\'t find that repository. Check the owner and repository in Settings.':r.status===409?'GitHub was busy. Try again.':`GitHub answered ${r.status}.`},
+  async list(){const c=this.cfg(),r=await fetch(this.url(c,c.folder),{headers:this.hdr(c),cache:'no-store'});if(r.status===404)return[];if(!r.ok)throw new Error(this.why(r));
+    const a=await r.json();return(Array.isArray(a)?a:[]).filter(f=>f.type==='file'&&/^\d{4}-\d\d-\d\dT[\d-]+Z\.json$/.test(f.name)).sort((x,y)=>x.name<y.name?1:-1)},
+  async read(f){const c=this.cfg(),r=await fetch(this.url(c,f.path),{headers:this.hdr(c,true),cache:'no-store'});if(!r.ok)throw new Error(this.why(r));return JSON.parse(await r.text())},
+  b64(t){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(new Blob([t],{type:'application/json'}))})},
+  async write(text){const c=this.cfg(),name=new Date().toISOString().replace(/\.\d+Z$/,'Z').replace(/:/g,'-')+'.json';
+    const r=await fetch(this.url(c,c.folder+'/'+name),{method:'PUT',headers:Object.assign(this.hdr(c),{'Content-Type':'application/json'}),body:JSON.stringify({message:`Song League save ${name.replace('.json','')}`,content:await this.b64(text)})});
+    if(!r.ok)throw new Error(this.why(r));this.mark(name);this.latest={name};return name},
+  when(name){return new Date(name.replace(/\.json$/,'').replace(/T(\d\d)-(\d\d)-(\d\d)Z/,'T$1:$2:$3Z'))},
+  label(name){const d=this.when(name);return isNaN(d)?name:d.toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})},
+  sync(){try{return JSON.parse(localStorage.getItem('sl_sync')||'{}')}catch(e){return{}}},
+  mark(name){try{localStorage.setItem('sl_sync',JSON.stringify({name,at:Date.now()}))}catch(e){}},
+  async pull(f){const o=await this.read(f);if(o.kind!=='song-league-backup')throw new Error("That save isn't a Song League backup.");applyBackup(o);this.mark(f.name);this.pending=null;render();toast(`Loaded your save from ${this.label(f.name)}.`)},
+  // on opening the app: load the newest save, unless this device has changes it hasn't saved, then ask
+  async check(quiet){if(!this.ok())return;let L;try{L=(await this.list())[0]}catch(e){if(!quiet)toast(e.message);return}
+    this.latest=L||null;if(!L){if(!quiet)toast('No saves on GitHub yet.');return}
+    const s=this.sync();if(s.name&&L.name<=s.name){if(!quiet)toast('This device has your newest save.');if(page()==='settings')render();return}
+    const dirty=+(localStorage.getItem('sl_dirty')||0),hasLocal=Object.keys(ST.sorts||{}).length>0;
+    const changed=hasLocal&&dirty>(s.at||0)+2000; // changes on this device since it last saved or loaded
+    if(!changed){try{await this.pull(L)}catch(e){toast(e.message)}}
+    else{this.pending=L;if(page()==='home'||page()==='settings')render()}}
+};
+async function saveBackup(){const t=backupJSON();
+  if(GH.canWrite()){toast('Saving to GitHub…');try{const n=await GH.write(t);toast(`Saved to GitHub: ${GH.label(n)}.`);if(page()==='settings')render();return true}catch(e){toast(e.message+' Downloaded a copy instead.')}}
+  download(`song-league-backup-${new Date().toISOString().slice(0,10)}.json`,t);toast('Backup saved to your downloads.');return false}
 async function loadSortsFile(f,done){
   if(!f)return;
   try{const o=await readJSONFile(f);
-    if(o.kind==='song-league-backup'){mergeSorts(o,{overwrite:true});ST.skipped={};(o.skipped||[]).forEach(k=>ST.skipped[k]=1);
-      if(o.merges)ST.merges=o.merges;if(o.versions)ST.versions=o.versions;if(o.reviewed)ST.reviewed=o.reviewed;if(o.freeze)ST.freeze=o.freeze;if(o.prefs)ST.prefs=o.prefs;
-      ['skipped','merges','versions','reviewed','freeze','prefs'].forEach(saveSoon);derive();toast(`Backup restored: ${fmtN(Object.keys(o.songSorts||{}).length)} sorts.`)}
+    if(o.kind==='song-league-backup'){applyBackup(o);toast(`Backup restored: ${fmtN(Object.keys(o.songSorts||{}).length)} sorts.`)}
     else if(o.kind==='song-league-sorts'||o.songSorts){const r=mergeSorts(o);toast(`Loaded ${fmtN(r.added)} song sorts and ${fmtN(r.ad)} artist defaults. Your own sorts were kept.`)}
     else throw 0;
     saveSoon('sorts');saveSoon('artistDefaults');done&&done();
@@ -537,9 +576,9 @@ function drawLib(){
 // ---------- settings ----------
 function settingsScreen(m){
   const M=ST.meta,ns=Object.keys(ST.sorts).length,na=Object.keys(ST.artistDefaults).length,nm=Object.keys(ST.merges).length,nv=Object.keys(ST.versions).length;
-  m.innerHTML=`<div><p class="kicker">Settings</p><h1>Your data</h1><p class="lede" style="margin-top:6px">Everything lives in this browser on this device. Keep a backup so your sorts and links are safe.</p></div>
+  m.innerHTML=`<div><p class="kicker">Settings</p><h1>Your data</h1><p class="lede" style="margin-top:6px">${GH.canWrite()?'Your data lives in this browser. Save to GitHub to carry your sorts and links to your other devices.':'Everything lives in this browser on this device. Keep a backup so your sorts and links are safe.'}</p></div>
   <div class="card"><h3>Sorts and links</h3><p class="note" style="margin:6px 0 12px">${fmtN(ns)} songs sorted by you, ${fmtN(na)} artist defaults, ${fmtN(nm)} song ID${nm===1?'':'s'} merged into others, ${fmtN(nv)} alternate-version famil${nv===1?'y':'ies'}.</p>
-    <div class="row"><button type="button" class="btn" data-act="backup">Save a backup</button><label class="btn ghost" style="cursor:pointer">Restore a backup<input type="file" accept=".json,application/json" id="restoreIn" class="hidden"></label></div>
+    <div class="row"><button type="button" class="btn" data-act="backup">${GH.canWrite()?'Save to GitHub':'Save a backup'}</button>${GH.canWrite()?'<button type="button" class="btn ghost" data-act="backupDl">Download a copy</button>':''}<label class="btn ghost" style="cursor:pointer">Restore a backup<input type="file" accept=".json,application/json" id="restoreIn" class="hidden"></label></div>
     <p class="note" style="margin-top:12px">Starting sorts file: adds sorts you haven't made yet and never overwrites your own.</p>
     <div class="row" style="margin-top:8px"><label class="btn ghost" style="cursor:pointer">Load starting sorts<input type="file" accept=".json,application/json" id="seedIn2" class="hidden"></label></div></div>
   <div class="card"><h3>History</h3><p class="note" style="margin:6px 0 12px">${M?`${fmtN(D.eff.length)} songs and ${fmtN(M.plays)} streams from ${fmtDay(M.firstDay)} to ${fmtDay(M.lastDay)}. Imported ${new Date(M.importedAt).toLocaleString('en-US')}.`:'Nothing imported yet.'}</p>
@@ -547,6 +586,7 @@ function settingsScreen(m){
   <div class="card"><h3>League</h3><p class="note" style="margin:6px 0 12px">Results are worked out fresh from your history every time the app opens.</p>
     <div class="row">${ST.freeze&&ST.freeze.seen!=null&&!backlog().length?`<button type="button" class="btn ghost" data-way="start">Replay from the start</button><button type="button" class="btn ghost" data-act="recalc">Recalculate everything</button>`:''}</div>
     ${ST.freeze&&ST.freeze.seen!=null?`<p class="note" style="margin-top:10px">Results are settled through ${fmtDay(ST.freeze.seen)}. Sorting or linking songs now only changes results from then on, so the past stays as you saw it.</p>`:''}</div>
+  ${ghCard()}
   <div class="card quiet"><h3>Start over</h3><p class="note" style="margin:6px 0 12px">Erases your history, sorts and links from this browser. Save a backup first.</p><button type="button" class="btn ghost" data-act="erase" style="color:var(--down)">Erase everything</button></div>`;
   $('#restoreIn').addEventListener('change',e=>loadSortsFile(e.target.files[0],()=>render()));
   $('#seedIn2').addEventListener('change',e=>loadSortsFile(e.target.files[0],()=>render()));
@@ -580,7 +620,7 @@ document.addEventListener('click',e=>{
     case'undo':undo();break;
     case'recalc':recalcStep(1);break;
     case'recalc2':recalcStep(2);break;
-    case'recalcBackup':download(`song-league-backup-${new Date().toISOString().slice(0,10)}.json`,backupJSON());toast('Backup saved to your downloads.');recalcStep(3);break;
+    case'recalcBackup':saveBackup().then(()=>recalcStep(3));break;
     case'recalc3':recalcStep(3);break;
     case'recalcGo':ST.freeze={};LG.R=null;freezeNow();saveSoon('freeze');closeModal();toast('Recalculated from the start.');render();break;
     case'modalClose':closeModal();break;
@@ -591,7 +631,13 @@ document.addEventListener('click',e=>{
     case'mDone':matchDone(false);break;case'matchSkipAll':if(confirm('Skip all the remaining possible matches? You can link songs later from the Library.'))matchDone(true);break;
     case'rematch':ST.reviewed={};saveSoon('reviewed');toast('Checked matches will be shown again.');render();break;
     case'more':LIB.n+=100;drawLib();break;
-    case'backup':download(`song-league-backup-${new Date().toISOString().slice(0,10)}.json`,backupJSON());toast('Backup saved to your downloads.');break;
+    case'backup':saveBackup();break;
+    case'backupDl':download(`song-league-backup-${new Date().toISOString().slice(0,10)}.json`,backupJSON());toast('Backup saved to your downloads.');break;
+    case'ghSave':{const c={owner:$('#ghOwner').value.trim(),repo:$('#ghRepo').value.trim(),folder:$('#ghFolder').value.trim()||'my saves/CalyxanBackups',token:$('#ghToken').value.trim()||GH.cfg().token};GH.setCfg(c);toast('GitHub settings saved on this device.');GH.check(false).then(()=>render());break}
+    case'ghForget':{const c=GH.cfg();c.token='';GH.setCfg(c);toast('Token removed from this device.');render();break}
+    case'ghCheck':GH.check(false);break;
+    case'ghPull':if(GH.pending)GH.pull(GH.pending).catch(e=>toast(e.message));break;
+    case'ghKeep':if(GH.pending){GH.mark(GH.pending.name);GH.pending=null;toast('Kept this device\'s data. Save to put it on GitHub.');render()}break;
     case'erase':if(confirm('Erase your history, sorts and links from this browser? This cannot be undone.')){DB.clear().then(()=>{KEYS.forEach(k=>ST[k]=k==='meta'||k==='daily'||k==='replay'?null:k==='songs'?[]:{});if(window.LG)LG.R=null;ST.undo=[];derive();go('home');toast('Erased.')})}break;
   }
 });
@@ -604,6 +650,14 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='z'){undo()}
 });
 
+function ghCard(){const c=GH.cfg(),s=GH.sync();
+  return`<div class="card ghcard"><h3>Saves on GitHub</h3><p class="note" style="margin:6px 0 10px">Each save goes into <b>${esc(c.folder)}</b> in your repository as its own file. When you open the app on another device, it loads the newest save. Saves hold your sorts, song links, settled history and settings, not your listening history: import your Spotify zip once on each device. The repository is public, so anyone can read these saves.</p>
+  ${GH.pending?`<p class="note ghwarn">A newer save from ${esc(GH.label(GH.pending.name))} is waiting. See Home.</p>`:''}
+  <p class="note">${s.name?`This device last synced: <b>${esc(GH.label(s.name))}</b>.`:'This device hasn\'t synced yet.'}${GH.latest?` Newest on GitHub: <b>${esc(GH.label(GH.latest.name))}</b>.`:''}</p>
+  <div class="ghform"><label>Owner<input id="ghOwner" value="${esc(c.owner)}" autocomplete="off" spellcheck="false"></label><label>Repository<input id="ghRepo" value="${esc(c.repo)}" autocomplete="off" spellcheck="false"></label><label class="wide">Folder<input id="ghFolder" value="${esc(c.folder)}" autocomplete="off" spellcheck="false"></label>
+  <label class="wide">Token ${c.token?'<span class="note">(saved on this device; leave blank to keep it)</span>':'<span class="note">(only needed on devices that save)</span>'}<input id="ghToken" type="password" placeholder="${c.token?'••••••••':'github_pat_…'}" autocomplete="off" spellcheck="false"></label></div>
+  <div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="ghSave">Save settings</button><button type="button" class="btn ghost" data-act="ghCheck">Check for a newer save</button>${c.token?'<button type="button" class="btn ghost" data-act="ghForget">Remove token</button>':''}</div>
+  <details class="ghhelp"><summary>How to make a token</summary><ol><li>On GitHub, open Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li><li>Repository access: <b>Only select repositories</b> → ${esc(c.repo||'your Song League repository')}.</li><li>Permissions → Repository permissions → <b>Contents: Read and write</b>.</li><li>Generate it, copy it, and paste it above. It stays in this browser only and never goes into a save.</li></ol></details></div>`}
 Object.assign(SCREENS,{home:homeScreen,import:importScreen,arrived:arrivedScreen,match:matchScreen,sort:sortScreen,library:libraryScreen,settings:settingsScreen});
 
 // ---------- start ----------
@@ -611,4 +665,5 @@ Object.assign(SCREENS,{home:homeScreen,import:importScreen,arrived:arrivedScreen
   try{await loadAll()}catch(e){$('#main').innerHTML=`<div class="card"><h2>This browser can't store data</h2><p class="note" style="margin-top:8px">Song League needs browser storage (IndexedDB). Private browsing modes sometimes turn it off.</p></div>`;return}
   route=location.hash.slice(1)||'home';
   render();
+  GH.check(true);
 })();

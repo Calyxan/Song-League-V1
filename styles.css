@@ -791,3 +791,12 @@ a.al small{display:block;color:var(--muted);font-size:12px;font-weight:400;lette
 .rgrid{align-items:stretch}.rgrid>.rh{align-items:flex-end}
 .tbl.compact td.mvc{max-width:none;width:38px;white-space:nowrap}.tbl.compact td.mvc+td{max-width:0;width:100%}
 .seg.sub{flex-wrap:wrap;overflow:visible}.seg.sub button{flex:none}
+
+/* saves on GitHub */
+.ghform{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px 12px;margin-top:10px}
+.ghform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+.ghform label.wide{grid-column:1/-1}
+.ghform input{font:inherit;font-weight:400;color:var(--ink);padding:9px 11px;border:1px solid var(--rule);border-radius:10px;background:var(--surface)}
+.ghform input:focus{outline:2px solid var(--brass);outline-offset:1px}
+.ghhelp{margin-top:12px;font-size:13.5px}.ghhelp summary{cursor:pointer;color:var(--accent);font-weight:600}.ghhelp ol{margin:8px 0 0 18px;display:grid;gap:4px}
+.ghpend{border-color:var(--brass)}.ghwarn{color:var(--accent)}

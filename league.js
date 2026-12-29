@@ -41,6 +41,7 @@ function buildInput(){
 }
 function results(){
   if(LG.R)return LG.R;
+  if(!E_())throw new Error("engine.js didn't load. Check that engine.js is in your GitHub repository under exactly that name, then reload the page.");
   const B=buildInput(),R=E_().run(B.inp);R.B=B;LG.R=R;return R;
 }
 // Once you've seen results, the past is fixed: later sorts and merges only count from the next unseen day.
