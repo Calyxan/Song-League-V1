@@ -33,7 +33,7 @@ Your history, sorts and song links are saved in the browser on the device you im
 
 - **Reading saves** needs nothing extra, because the repository is public.
 - **Saving** needs a fine-grained token: on GitHub, go to Settings → Developer settings → Personal access tokens → Fine-grained tokens. Give it access to this repository only, with **Contents: Read and write**, and paste it into Settings on each device that saves. The token stays in that browser and never goes into a save.
-- **What's in a save:** your sorts, song links, settled history and settings. Your listening history isn't included, so import your Spotify zip once on each device.
+- **What's in a save:** everything: your listening history, sorts, song links, settled history, replay progress and settings, zipped (a few MB). Another device needs nothing else.
 - **Who can see it:** the repository is public, so anyone can read these saves.
 
 ## The rules it follows
